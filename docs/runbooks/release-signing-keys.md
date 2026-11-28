@@ -42,6 +42,11 @@ Once, before the first release that the update notice should see. Keep both priv
    | `ANDROID_KEYSTORE_BASE64` | the contents of `lectale-release.p12.b64` |
    | `ANDROID_KEYSTORE_PASSWORD` | the password from step 3 |
 
+   The required reviewer is the control that matters: with it, no tag can reach
+   the signing keys without your approval in the Actions tab, so don't publish a
+   release until it is set.
+
+   **Optional, later hardening (needs a new GitHub App):**
    In **Settings → Rules → Rulesets → New ruleset → New tag ruleset**,
    set enforcement to **Active**. Under **Target tags**, include the pattern
    `lectale-v*` (the full ref pattern is `refs/tags/lectale-v*`). Enable

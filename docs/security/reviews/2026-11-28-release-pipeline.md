@@ -27,3 +27,16 @@
 - `id-token: write` is granted only on the attest job. `actions: write` is needed because tags pushed with `GITHUB_TOKEN` don't start workflows, and it sits on a job that runs only `gh`.
 - Actions are pinned by SHA, and caching is off.
 - The verify script: Ed25519 signing uses `-rawin`; a strict name charset; `cmp` against a recomputed manifest; `set -eu` with a cleanup trap.
+
+## Round 2 (same day)
+
+Claude's security-reviewer re-checked commit 1c5c88e. Findings 2 to 7 are closed in code.
+- Finding 7's two unconfirmed values were checked by the orchestrator. The Gradle `distributionSha256Sum` matches gradle.org's published checksum, and `macos-26` is a listed GitHub-hosted runner label.
+- `uses: $/...` is GitHub's documented and recommended form for a reusable workflow in the same repository (docs.github.com, "Reuse workflows", fetched 2026-11-28).
+
+Finding 1 stays open until the owner sets the required reviewer on the `release` environment, with administrator bypass off. That setting alone stops a forged tag from reaching the keys. The tag ruleset is optional hardening, because it needs a dedicated GitHub App to issue release-please's token.
+
+Follow-ups:
+- The client verifier must build the same signed message: the tag, one LF byte, then the `SHA256SUMS` bytes. It must require the tag to equal the release it offers. This goes into the update-notice task spec.
+- Low, residual: an asset could be added between the final listing and the publish call. The required reviewer limits who can do that.
+- Small gap: no test yet for a malformed tag string.
