@@ -22,7 +22,7 @@ Once, before the first release that the update notice should see. Keep both priv
    openssl pkey -in lectale-update-key.pem -pubout -outform DER | tail -c 32 | base64
    ```
 
-   The second command prints one line ending in `=`. That's the public key. It's safe to share: paste it into the chat, and an agent compiles it into the app.
+   The second command prints one line ending in `=`. Replace the placeholder line in `tool/release/update-key.pub.b64` with that public key. Use the same key in the app's update verifier.
 
 3. Create the Android release key. `keytool` comes with Java; Android Studio bundles one (on Linux, `~/android-studio/jbr/bin/keytool`). Choose a long password when asked:
 
@@ -34,7 +34,7 @@ Once, before the first release that the update notice should see. Keep both priv
 
    On macOS, use `base64 -i lectale-release.p12 -o lectale-release.p12.b64` for the second line.
 
-4. In GitHub, go to `Milkeles/lectale` → **Settings → Environments → New environment** and name it `release`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add the tag pattern `lectale-v*`, so only release tags can use these secrets. Then add three environment secrets:
+4. In GitHub, go to `Milkeles/lectale` → **Settings → Environments → New environment** and name it `release`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add the tag pattern `lectale-v*`, so only release tags can use these secrets. Under **Deployment protection rules → Required reviewers**, add your owner account as the sole reviewer and save the protection rules. Disable administrator bypass so the signing job always waits for review. Add these environment secrets:
 
    | Secret | Value |
    |---|---|
@@ -42,25 +42,45 @@ Once, before the first release that the update notice should see. Keep both priv
    | `ANDROID_KEYSTORE_BASE64` | the contents of `lectale-release.p12.b64` |
    | `ANDROID_KEYSTORE_PASSWORD` | the password from step 3 |
 
+   In **Settings → Rules → Rulesets → New ruleset → New tag ruleset**,
+   set enforcement to **Active**. Under **Target tags**, include the pattern
+   `lectale-v*` (the full ref pattern is `refs/tags/lectale-v*`). Enable
+   **Restrict creations**, **Restrict updates** and **Restrict deletions**.
+   In **Bypass list**, allow only the owner and the dedicated GitHub App that
+   issues release-please's installation token. If you select the repository
+   admin role for the owner, make sure the owner is its only member. The
+   ruleset grants bypass to identities. The workflow currently uses the
+   repository's automatic `GITHUB_TOKEN`, so wire release-please's
+   `token` input to the dedicated App's installation token before enabling
+   the ruleset. Keep the dispatch job's existing token and permissions.
+
 5. Save `lectale-update-key.pem`, `lectale-release.p12` and the password in your password manager. Then delete the folder.
 
 ## How the release job uses them
 
 Release Please creates the client tag and a draft release, then dispatches the
-build on that tag. The signing job uses the tag-protected `release` environment.
+build on that tag. Preflight checks that the release ID identifies a
+non-prerelease draft with the expected tag and commit SHA, and that the tag
+points to that commit. The signing job runs after preflight and owner approval
+in the `release` environment.
 It replaces the Android APK's build-time signature with the release signature and
-verifies the resulting APK. It signs `SHA256SUMS` with Ed25519, writes the raw
-signature as base64 in `SHA256SUMS.sig`, and verifies both the signature and all
-five asset hashes. Signing files are restricted to the runner user and removed
+verifies the resulting APK. The exact Ed25519 message is the UTF-8 release tag
+(e.g. `lectale-v1.2.3`), followed by one LF byte (`0x0A`), followed by the
+verbatim bytes of `SHA256SUMS`, including its final newline. The client uses
+the tag from the release and the downloaded manifest bytes in that same order.
+The job writes the raw signature as base64 in `SHA256SUMS.sig` and verifies
+it against the committed public key from step 2. It also verifies all five
+asset hashes. Signing files are restricted to the runner user and removed
 even if signing fails.
 
 After provenance attestation, the workflow attaches the verified assets and
-checksum files and publishes the draft. This order supports GitHub's immutable
+checksum files to the draft by release ID. It publishes only after GitHub
+reports exactly the verified asset names and SHA-256 digests. This order supports GitHub's immutable
 releases. The app checks the signature using the public key from step 2 before
 offering a download. If dispatch fails after the tag and draft exist, run
 **Release Please** on that tag with the draft's numeric release ID.
 
 ## To replace a key
 
-- **Update key:** do step 2 again and replace the secret. Ship an app release that carries the new public key, then the next release is signed with the new key.
+- **Update key:** do step 2 again, update the committed public key and replace the secret. Ship an app release that carries the new public key, then the next release is signed with the new key.
 - **Android key:** existing installs can't take updates signed with a new key. Avoid this; if it happens, users uninstall and install again.

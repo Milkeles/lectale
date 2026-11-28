@@ -8,6 +8,14 @@
 | **Security** | **Trust boundary:** the signing keys and what gets published.<br>- The job runs in the GitHub environment `release`, which only `lectale-v*` tags can use, with secrets `UPDATE_SIGNING_KEY`, `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`. Least privilege: `contents: write` only on the job that uploads, plus `id-token: write` and `attestations: write` on the attest step.<br>- Keys are written to files with mode 600 in `$RUNNER_TEMP` and deleted in an `always()` step. Nothing echoes a secret.<br>- Every action is pinned by SHA, and `zizmor --offline` is clean.<br>- Before upload, the job verifies its own output: it checks `SHA256SUMS.sig` against the public key and every asset's hash against `SHA256SUMS`.<br>- It never uses `releases/latest` or touches `edge-api` releases.<br>- A Claude security review and a Codex review are needed before merge. |
 | **Verify** | `zizmor --offline` on the new workflow reports nothing.<br>A local script `tool/release/sign-and-verify.sh`, which the workflow also uses:<br>- run with throwaway keys made in a temp folder, it produces `SHA256SUMS` and `SHA256SUMS.sig` for sample files;<br>- it verifies them;<br>- it fails when one byte of an asset changes, when one line of `SHA256SUMS` changes, or when the signature comes from another key.<br>Its test, `tool/release/test.sh`, covers those four cases and passes. |
 
+| Review fix intake | |
+|---|---|
+| **Why** | Close findings 2–7 in the release pipeline review and document the owner controls for finding 1 (ADR-0013). |
+| **Simpler** | Validate the draft up front, bind the tag to the signed checksums and compare the uploaded assets by release ID before publishing. |
+| **Ready-made** | Use the GitHub Releases REST API, OpenSSL and the existing shell test harness. |
+| **Security** | Keep signing behind preflight and owner approval, verify against the tracked public key and fail closed on draft or asset mismatches. |
+| **Verify** | Run `zizmor --offline` on both release workflows and `sh tool/release/test.sh` with reason assertions for every negative case. |
+
 ## Build
 
 1. `.github/workflows/release.yml`:
